@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PSL Analysis Dashboard</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { background-color: #f8f9fa; }
+.card { margin-bottom: 20px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+.chart-container { height: 300px; }
+</style>
+</head>
+
+<body class="container mt-5">
+
+<h1 class="text-center text-success mb-4">PSL Analysis Dashboard</h1>
+
+<!-- Team -->
+ 
+<div class="card">
+  <div class="card-header bg-success text-white">PSL Teams</div>
+  <div class="card-body">
+    <div id="teams-container" class="row"></div>
+  </div>
+</div>
+
+<!-- TeamRecord -->
+
+<div class="card">
+  <div class="card-header bg-primary text-white">Team Record</div>
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col-md-10">
+        <select id="team-select" class="form-select"></select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-primary w-100" onclick="fetchTeam()">Get Record</button>
+      </div>
+    </div>
+    <div id="team-result"></div>
+  </div>
+</div>
+
+<!-- TeamVsteam -->
+
+<div class="card">
+  <div class="card-header bg-info text-white">Team vs Team</div>
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col-md-4">
+        <select id="team1-select" class="form-select">
+          <option value="">Select Team 1</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <select id="team2-select" class="form-select">
+          <option value="">Select Team 2</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <button class="btn btn-info w-100" onclick="fetchTeamVsTeam()">Compare</button>
+      </div>
+    </div>
+    <div id="team-vs-result"></div>
+  </div>
+</div>
+
+<!--Batsman-->
+
+<div class="card">
+  <div class="card-header bg-warning">Batsman Record</div>
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col-md-10">
+        <input id="batsman-input" class="form-control" placeholder="Enter batsman name">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-warning w-100" onclick="fetchBatsman()">Get</button>
+      </div>
+    </div>
+    <div id="batsman-result"></div>
+  </div>
+</div>
+
+<!--Bowler-->
+
+<div class="card">
+  <div class="card-header bg-danger text-white">Bowler Record</div>
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col-md-10">
+        <input id="bowler-input" class="form-control" placeholder="Enter bowler name">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-danger w-100" onclick="fetchBowler()">Get</button>
+      </div>
+    </div>
+    <div id="bowler-result"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const apiBase = "http://127.0.0.1:8000";
+let teams = [];
+
+// Load Teams
+
+async function loadTeams() {
+  const res = await fetch(`${apiBase}/api/teams/`);
+  const data = await res.json();
+  teams = data.teams;
+
+  document.getElementById("teams-container").innerHTML =
+    teams.map(t => `
+      <div class="col-md-3 mb-3">
+        <div class="card text-center">
+          <div class="card-body">${t}</div>
+        </div>
+      </div>`).join("");
+
+  const select = document.getElementById("team-select");
+  select.innerHTML = `<option value="">Select Team</option>`;
+  teams.forEach(t => {
+    select.innerHTML += `<option value="${t}">${t}</option>`;
+  });
+
+  const select1 = document.getElementById("team1-select");
+  select1.innerHTML = `<option value="">Select Team 1</option>`;
+  teams.forEach(t => {
+    select1.innerHTML += `<option value="${t}">${t}</option>`;
+  });
+
+  const select2 = document.getElementById("team2-select");
+  select2.innerHTML = `<option value="">Select Team 2</option>`;
+  teams.forEach(t => {
+    select2.innerHTML += `<option value="${t}">${t}</option>`;
+  });
+}
+
+// Team
+
+async function fetchTeam() {
+  const team = document.getElementById("team-select").value;
+  if (!team) return;
+
+  const res = await fetch(`${apiBase}/api/teams/${encodeURIComponent(team)}`);
+  const data = await res.json();
+  const info = data[team].overall;
+
+  document.getElementById("team-result").innerHTML = `
+   <table class="table table-striped">
+     <tr><th>Matches</th><td>${info.matchesPlayed}</td></tr>
+     <tr><th>Wins</th><td>${info.won}</td></tr>
+     <tr><th>Losses</th><td>${info.loss}</td></tr>
+     <tr><th>Finals Won</th><td>${info.finalsWon}</td></tr>
+   </table>
+   <div class="chart-container">
+     <canvas id="teamChart"></canvas>
+   </div>`;
+
+  new Chart(document.getElementById("teamChart"), {
+      type: "bar",
+      data: {
+          labels: ["Wins","Losses"],
+          datasets: [{
+              label: "Matches",
+              data: [info.won, info.loss],
+              backgroundColor: ["#198754","#dc3545"]
+          }]
+      }
+  });
+}
+
+/* TeamVSTeam */
+
+async function fetchTeamVsTeam() {
+  const team1 = document.getElementById("team1-select").value;
+  const team2 = document.getElementById("team2-select").value;
+  if (!team1 || !team2) return;
+  if (team1 === team2) {
+    document.getElementById("team-vs-result").innerHTML = "Please select different teams";
+    return;
+  }
+
+  const res = await fetch(`${apiBase}/api/teams/${encodeURIComponent(team1)}/vs/${encodeURIComponent(team2)}`);
+  if (!res.ok) {
+    document.getElementById("team-vs-result").innerHTML = "Error fetching team vs team data";
+    return;
+  }
+
+  const data = await res.json();
+
+  document.getElementById("team-vs-result").innerHTML = `
+    <table class="table table-striped">
+      <tr><th>Total Matches</th><td>${data.TotalMatches}</td></tr>
+      <tr><th>${team1} Wins</th><td>${data[team1]}</td></tr>
+      <tr><th>${team2} Wins</th><td>${data[team2]}</td></tr>
+      <tr><th>No Result</th><td>${data.NoResult}</td></tr>
+    </table>
+    <div class="chart-container">
+      <canvas id="vsChart"></canvas>
+    </div>`;
+
+  new Chart(document.getElementById("vsChart"), {
+    type: "bar",
+    data: {
+      labels: [`${team1} Wins`, `${team2} Wins`, "No Result"],
+      datasets: [{
+        label: "Matches",
+        data: [data[team1], data[team2], data.NoResult],
+        backgroundColor: ["#0d6efd","#198754","#ffc107"]
+      }]
+    }
+  });
+}
+
+// Batsman
+
+async function fetchBatsman() {
+  const name = document.getElementById("batsman-input").value.trim();
+  if (!name) return;
+
+  const res = await fetch(`${apiBase}/api/batsmen/${encodeURIComponent(name)}`);
+  const d = await res.json();
+
+  document.getElementById("batsman-result").innerHTML = `
+    <table class="table table-striped">
+      ${Object.entries(d).map(([k,v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}
+    </table>
+
+    <div class="chart-container">
+      <canvas id="batChart"></canvas>
+    </div>`;
+
+  new Chart(document.getElementById("batChart"), {
+    type: "bar",
+    data: {
+      labels: ["Runs","Fours","Sixes"],
+      datasets: [{
+        label: name,
+        data: [d.runs, d.fours, d.sixes],
+        backgroundColor: ["#0d6efd","#198754","#ffc107"]
+      }]
+    }
+  });
+}
+
+// Bowler
+
+async function fetchBowler() {
+  const name = document.getElementById("bowler-input").value.trim();
+  if (!name) return;
+
+  const res = await fetch(`${apiBase}/api/bowlers/${encodeURIComponent(name)}`);
+  const d = await res.json();
+
+  document.getElementById("bowler-result").innerHTML = `
+    <table class="table table-striped">
+      ${Object.entries(d).map(([k,v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}
+    </table>
+
+    <div class="chart-container">
+      <canvas id="bowlChart"></canvas>
+    </div>`;
+
+  new Chart(document.getElementById("bowlChart"), {
+    type: "bar",
+    data: {
+      labels: ["Wickets","Economy"],
+      datasets: [{
+        label: name,
+        data: [d.wickets, d.economy],
+        backgroundColor: ["#dc3545","#6c757d"]
+      }]
+    }
+  });
+}
+
+loadTeams();
+</script>
+
+</body>
+</html>
